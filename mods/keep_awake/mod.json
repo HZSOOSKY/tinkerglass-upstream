@@ -1,0 +1,35 @@
+{
+  "schema": 3,
+  "sdk": "^1.0.0",
+  "id": "keep_awake",
+  "name": "防息屏",
+  "version": "1.0.0",
+  "summary": "Keep the goggles screen always on when unworn.",
+  "description": "Overrides proximity away detection so the goggles screen stays awake without wearing them. Live toggleable from Settings; does not modify DJI's persistent settings database. Beware of OLED burn-in during long static display.",
+  "authors": [
+    { "name": "HZSOOSKY" }
+  ],
+  "license": "AGPL-3.0-or-later",
+  "platforms": { "zv902": "1.0.1600" },
+  "maturity": "stable",
+  "default": true,
+  "capabilities": [
+    "interposes proximity away state to keep the screen awake when unworn"
+  ],
+  "build": {
+    "preload": {
+      "src": [
+        "keep_awake.c"
+      ]
+    }
+  },
+  "config": {
+    "enabled": {
+      "type": "bool",
+      "label": "开机常亮不息屏",
+      "default": true,
+      "live": true,
+      "help": "Keep the screen on even when the goggles are not worn. Lower brightness to avoid OLED burn-in."
+    }
+  }
+}

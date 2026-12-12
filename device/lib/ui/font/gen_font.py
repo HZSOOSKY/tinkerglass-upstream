@@ -36,6 +36,7 @@ SCAN_PATHS = [
     REPO / "device/core/display/mod.json",
     REPO / "device/core/settings/mod.json",
     REPO / "mods/background/mod.json",
+    REPO / "mods/keep_awake/mod.json",
     REPO / "mods/osd_fonts/mod.json",
     REPO / "mods/pcdisplay/mod.json",
     REPO / "mods/pcdisplay/bridge/pcdisplay_bridge.c",
@@ -84,9 +85,22 @@ def load_cjk_font(face: str, px: int):
     return None
 
 
-def collect_cjk_chars() -> set[str]:
-    chars = set(CJK_PUNCT)
-    for p in SCAN_PATHS:
+TITLE_SCAN_PATHS = [
+    REPO / "device/core/display/mod.json",
+    REPO / "device/core/settings/mod.json",
+    REPO / "mods/background/mod.json",
+    REPO / "mods/keep_awake/mod.json",
+    REPO / "mods/osd_fonts/mod.json",
+    REPO / "mods/pcdisplay/mod.json",
+    REPO / "mods/pcdisplay/bridge/pcdisplay_bridge.c",
+    REPO / "mods/sounds/mod.json",
+]
+TITLE_EXTRA_CJK = "主页应用设置日志系统正在重启停止模组关闭"
+
+
+def collect_cjk_chars(paths: list[Path], extra: str = CJK_PUNCT) -> set[str]:
+    chars = set(extra)
+    for p in paths:
         if not p.is_file():
             continue
         text = p.read_text(encoding="utf-8", errors="ignore")
@@ -130,11 +144,12 @@ def build(face: str, px: int, cjk_chars: set[str]) -> bytes:
 
 
 def main() -> int:
-    cjk_chars = collect_cjk_chars()
-    print(f"Collected {len(cjk_chars)} CJK glyphs from goggles UI files")
+    cjk_chars = collect_cjk_chars(SCAN_PATHS)
+    title_chars = collect_cjk_chars(TITLE_SCAN_PATHS, CJK_PUNCT + TITLE_EXTRA_CJK)
+    print(f"Collected {len(cjk_chars)} CJK glyphs ({len(title_chars)} for title) from goggles UI files")
     for name, (face, px) in FONTS.items():
         out = HERE / f"{name}.tgf"
-        chars = set() if name == "mono" else cjk_chars
+        chars = set() if name == "mono" else (title_chars if name == "title" else cjk_chars)
         blob = build(face, px, chars)
         out.write_bytes(blob)
         print(f"{out.name}: {len(blob)} bytes ({len(BASE_CHARS) + len(chars)} glyphs)")
