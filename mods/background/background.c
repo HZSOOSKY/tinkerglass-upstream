@@ -123,13 +123,21 @@ static void log_choice(int c) {
     TG_LOG(H, TG_INFO, "background %s", choice_name(c));
 }
 
+static const char *const STOCK_PICTURES[] = {
+    "background_disconnect.jpg",         /* Goggles 3 (zv902) */
+    "background_disconnect_bright.jpg",  /* Goggles N3 (zv300) */
+};
+
 /* 1 and the replacement path in out, when `path` should be redirected */
 static int redirect(const char *path, char *out, size_t n) {
     if (!__atomic_load_n(&g_ready, __ATOMIC_ACQUIRE) || !path || path[0] != '/') return 0;
     for (size_t i = 0; i < sizeof SOURCES / sizeof SOURCES[0]; i++) {
         size_t l = strlen(SOURCES[i]);
         if (strncmp(path, SOURCES[i], l)) continue;
-        if (strcmp(path + l, PICTURE)) return 0;
+        int match = 0;
+        for (size_t k = 0; k < sizeof STOCK_PICTURES / sizeof STOCK_PICTURES[0]; k++)
+            if (!strcmp(path + l, STOCK_PICTURES[k])) { match = 1; break; }
+        if (!match) return 0;
         int pick = current();
         if (pick == BG_STOCK) return 0;
         if (pick == BG_MINE) {
@@ -238,7 +246,13 @@ __attribute__((visibility("default"))) int tg_mod_init(const tg_host *host) {
     g_choice = decide();
     g_stamp = mine_stamp();
     log_choice(g_choice);
-    g_get_bitmap = (get_bitmap_fn)dlsym(RTLD_DEFAULT, "ZV902Resources_GetBackgroundExternalBitmap");
+    static const char *const GETTERS[] = {
+        "ZV902Resources_GetBackgroundExternalBitmap",
+        "ZV300Resources_GetBackgroundExternalBitmap",
+        "DuGlassesResources_GetBackgroundExternalBitmap",
+    };
+    for (size_t i = 0; i < sizeof GETTERS / sizeof GETTERS[0] && !g_get_bitmap; i++)
+        g_get_bitmap = (get_bitmap_fn)dlsym(RTLD_DEFAULT, GETTERS[i]);
     g_reload = (reload_fn)dlsym(RTLD_DEFAULT, "DuBitmapExternBitmap_Reload");
     if (!g_get_bitmap) g_reload = NULL;
     g_display = H->service_get(TG_SERVICE_DISPLAY, 2);

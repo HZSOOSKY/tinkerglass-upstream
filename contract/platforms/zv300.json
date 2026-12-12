@@ -1,7 +1,9 @@
 {
-  "$comment": "DJI Goggles N3 (zv300) platform porting template. Fields marked null require one-time read-only hardware verification once ADB is available (run tools/n3_probe.ps1).",
+  "$comment": "DJI Goggles N3 (e3t_zv300) verified hardware & symbol profile (read-only ADB probe on fw 01.00.09.00 / build 10.00.59.41).",
   "platform": "zv300",
   "product": "Goggles_N3",
+  "device": "e3t_zv300",
+  "kernel": "5.4.123-rt59-g9f5c230d0af7-ab29024",
   "screen": {
     "w": 1920,
     "h": 1080,
@@ -12,31 +14,31 @@
     "vid": 11427,
     "pid": 32
   },
+  "mounts": {
+    "vendor": "/dev/block/mmcblk0p16 (ext4 ro, 138MB)",
+    "data": "/dev/block/mmcblk0p22 (ext4 rw, 488MB)",
+    "cache_upgrade_test": "/cache/upgrade_test (present)"
+  },
   "firmware": {
-    "01.00.0600": {
-      "status": "untested",
-      "build": null,
-      "boot_start": false
-    },
     "01.00.0900": {
       "status": "untested",
-      "build": null,
+      "build": "10.00.59.41",
       "boot_start": false
     }
   },
-  "selinux_state": [],
   "keys": {
-    "BACK": null,
-    "OK": null,
-    "UP": null,
-    "DOWN": null,
-    "LEFT": null,
-    "RIGHT": null
+    "BACK": { "dev": "event0", "type": 1, "code": 158 },
+    "OK": { "dev": "event0", "type": 1, "code": 28 },
+    "UP": { "dev": "event3", "type": 1, "code": 108 },
+    "DOWN": { "dev": "event3", "type": 1, "code": 103 },
+    "LEFT": { "dev": "event3", "type": 1, "code": 106 },
+    "RIGHT": { "dev": "event3", "type": 1, "code": 105 }
   },
-  "mods_scope": {
-    "reusable_directly": ["core.settings", "lib/ui (zh-CN .tgf)"],
-    "needs_symbol_verify": ["core.menu", "core.display", "background", "osd_fonts", "sounds"],
-    "not_applicable": ["keep_awake"],
-    "separate_work": ["pcdisplay"]
+  "verified_symbols": {
+    "display": ["duss_hal_display_push_frame", "duss_hal_display_plane_blending_set", "duss_hal_attach_disp", "duss_hal_attach_ion_mem", "CoreRoot__DoesNeedUpdate", "EwProcessSignals"],
+    "menu": ["MxBindableAbstractMenu_Reload", "__vmt_DuThemedControlsMoreMenu", "MxBindableAbstractMenu_AddItemFromData", "MxBindableAbstractMenu_Postreload", "EwNewStringUtf8"],
+    "background": ["ZV300Resources_GetBackgroundExternalBitmap", "DuBitmapExternBitmap_Reload", "/system/etc/extern_bitmap/background_disconnect_bright.jpg"],
+    "osd_fonts": ["MxDisplayPortBFAutoFont", "MxDisplayPortBFHDFont", "MxDisplayPortINAVAutoFont", "MxDisplayPortINAVHDFont", "EwLoadResource", "EwFntLoadGlyph"],
+    "sounds": ["buzzer_play", "_ZN13BuzzerManager11getInstanceEv", "_ZN13BuzzerManager8playBackEiii"]
   }
 }

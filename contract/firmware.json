@@ -22,6 +22,7 @@
     },
     "01.00.0900": {
       "status": "untested",
+      "build": "10.00.59.41",
       "boot_start": false,
       "boot_start_note": "the boot hook is verified on 01.00.1600 only"
     }
