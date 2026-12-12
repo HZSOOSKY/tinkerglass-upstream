@@ -218,9 +218,9 @@ static void uptime_text(char *out, size_t n) {
     out[0] = 0;
     if (tgc_read(tgc_path(p, sizeof p, "/proc/uptime"), b, sizeof b) < 0) return;
     long t = (long)atof(b), d = t / 86400, h = (t % 86400) / 3600, m = (t % 3600) / 60;
-    if (d) snprintf(out, n, "Up %ldd %ldh", d, h);
-    else if (h) snprintf(out, n, "Up %ldh %ldm", h, m);
-    else snprintf(out, n, "Up %ldm", m);
+    if (d) snprintf(out, n, "运行 %ld天 %ld时", d, h);
+    else if (h) snprintf(out, n, "运行 %ld时 %ld分", h, m);
+    else snprintf(out, n, "运行 %ld分", m);
 }
 
 static void storage_text(char *out, size_t n) {
@@ -229,7 +229,7 @@ static void storage_text(char *out, size_t n) {
     out[0] = 0;
     if (statvfs(tgc_path(p, sizeof p, TG_PATH_DATA_ROOT), &v) < 0 || !v.f_blocks) return;
     unsigned long long used = v.f_blocks - v.f_bfree;
-    snprintf(out, n, "data %llu%% used", used * 100 / v.f_blocks);
+    snprintf(out, n, "存储已用 %llu%%", used * 100 / v.f_blocks);
 }
 
 static void load_apps(void) {
@@ -404,8 +404,27 @@ static void add(frame_t *f, tg_ui_item it) {
     if (f->n < MAX_ROWS) f->it[f->n++] = it;
 }
 
+static const char *opt_label(const char *v) {
+    static const struct { const char *raw, *zh; } map[] = {
+        { "tinkerglass", "Tinkerglass" }, { "Aurora", "极光" }, { "Stars", "星空" },
+        { "Contours", "等高线" }, { "My picture", "我的图片" }, { "DJI picture", "大疆原图" },
+        { "Original", "原厂" }, { "Soft click", "轻击" }, { "Chime", "清脆铃声" },
+        { "Bubble", "气泡" }, { "Wood", "木鱼" }, { "Tick", "轻嘀" }, { "Off", "关闭" },
+        { "all", "全部" }, { "active", "仅活动" }, { "off", "关闭" },
+        { "auto", "自动" }, { "dji", "大疆原厂" }, { "inav", "INAV" },
+        { "betaflight", "Betaflight" }, { "clarity", "清晰" }, { "default", "默认" },
+        { "bold", "粗体" }, { "digital", "数码" }, { "large", "大号" },
+        { "vision", "视觉" }, { "atkinson", "Atkinson" }, { "uploaded", "已上传" },
+    };
+    if (!v) return "";
+    for (size_t i = 0; i < sizeof map / sizeof map[0]; i++)
+        if (!strcmp(v, map[i].raw)) return map[i].zh;
+    return v;
+}
+
 static const char *field_value(const field_t *f) {
-    if (f->kind == TG_ITEM_TOGGLE) return f->value[0] == '1' ? "on" : "off";
+    if (f->kind == TG_ITEM_TOGGLE) return f->value[0] == '1' ? "开" : "关";
+    if (f->nopt) return opt_label(f->value);
     return *f->unit ? strf("%s%s%s", f->value, strcmp(f->unit, "%") ? " " : "", f->unit) : f->value;
 }
 
@@ -420,7 +439,9 @@ static const char *change_preview(const modset_t *m) {
         const field_t *f = &m->f[i];
         if (!strcmp(f->value, f->orig)) continue;
         if (f->kind == TG_ITEM_TOGGLE)
-            return strf("%s  %s › %s", f->label, f->orig[0] == '1' ? "ON" : "OFF", f->value[0] == '1' ? "ON" : "OFF");
+            return strf("%s  %s › %s", f->label, f->orig[0] == '1' ? "开" : "关", f->value[0] == '1' ? "开" : "关");
+        if (f->nopt)
+            return strf("%s  %s › %s", f->label, opt_label(f->orig), opt_label(f->value));
         return strf("%s  %s › %s", f->label, f->orig, f->value);
     }
     return NULL;
@@ -453,7 +474,7 @@ static void build_home(frame_t *f) {
                                        .level = h->live ? h->st.level : 0 });
     }
 
-    add(f, (tg_ui_item){ .label = "STATUS", .kind = TG_ITEM_HEADER });
+    add(f, (tg_ui_item){ .label = "状态", .kind = TG_ITEM_HEADER });
     for (int i = 0; i < g_nhome && i < TG_HOME_MODS; i++) {
         const home_t *h = &g_home[i];
         add(f, (tg_ui_item){ .label = h->label, .kind = TG_ITEM_LIVE, .icon = home_icon(h),
@@ -462,10 +483,10 @@ static void build_home(frame_t *f) {
     }
     if (g_nhome > TG_HOME_MODS) {
         int more = g_nhome - TG_HOME_MODS;
-        add(f, (tg_ui_item){ .label = strf("%d more mod%s", more, more == 1 ? "" : "s"), .kind = TG_ITEM_NOTE });
+        add(f, (tg_ui_item){ .label = strf("还有 %d 个模组", more), .kind = TG_ITEM_NOTE });
     }
     if (!g_nhome)
-        add(f, (tg_ui_item){ .label = "No mod reports a status", .kind = TG_ITEM_NOTE });
+        add(f, (tg_ui_item){ .label = "暂无模组上报状态", .kind = TG_ITEM_NOTE });
 
     home_conns();
     int devices = 0, watching = 0;
@@ -474,22 +495,21 @@ static void build_home(frame_t *f) {
         watching += g_conn[i].viewer;
     }
     if (g_nconn) {
-        add(f, (tg_ui_item){ .label = strf("DEVICES & VIEWERS  ·  %d device%s  ·  %d watching%s", devices,
-                                                      devices == 1 ? "" : "s", watching,
-                                                      g_nconn > TG_HOME_DEVICES ? strf("  ·  +%d more", g_nconn - TG_HOME_DEVICES) : ""),
+        add(f, (tg_ui_item){ .label = strf("设备与观看者  ·  %d 台设备  ·  %d 个观看%s", devices, watching,
+                                                      g_nconn > TG_HOME_DEVICES ? strf("  ·  +%d 更多", g_nconn - TG_HOME_DEVICES) : ""),
                                        .kind = TG_ITEM_HEADER });
         for (int i = 0; i < g_nconn && i < TG_HOME_DEVICES; i++) {
             conn_t *c = &g_conn[i];
             add(f, (tg_ui_item){ .label = c->addr, .kind = TG_ITEM_ROW,
-                                           .value = c->name ? c->name : c->viewer ? "a PC or phone" : "a device",
+                                           .value = c->name ? c->name : c->viewer ? "电脑或手机" : "设备",
                                            .icon = c->viewer ? TG_ICON_CAST : TG_ICON_PERSON,
                                            .dot = c->viewer ? TG_UI_DOT_GREEN : TG_UI_DOT_BLUE,
-                                           .tag = c->viewer ? (*c->what ? c->what : "watching") : NULL });
+                                           .tag = c->viewer ? (*c->what ? c->what : "观看中") : NULL });
         }
     }
-    add(f, (tg_ui_item){ .label = "RECENT ERRORS", .kind = TG_ITEM_HEADER });
+    add(f, (tg_ui_item){ .label = "近期错误", .kind = TG_ITEM_HEADER });
     if (!g_nerr)
-        add(f, (tg_ui_item){ .label = "No errors in the log", .kind = TG_ITEM_NOTE });
+        add(f, (tg_ui_item){ .label = "日志中无错误", .kind = TG_ITEM_NOTE });
     f->first_line = f->n;
     for (int i = 0; i < g_nerr; i++) {
         const log_line *l = &g_errors[i];
@@ -499,13 +519,13 @@ static void build_home(frame_t *f) {
 }
 
 static void build_apps(frame_t *f) {
-    if (!g_napps) add(f, (tg_ui_item){ .label = "No apps", .kind = TG_ITEM_NOTE });
+    if (!g_napps) add(f, (tg_ui_item){ .label = "暂无应用", .kind = TG_ITEM_NOTE });
     for (int i = 0; i < g_napps; i++) {
         app_t *a = &g_apps[i];
         if (a->kind == APP_TOGGLE) {
             int on = a->want >= 0 ? a->want : a->on;
             add(f, (tg_ui_item){ .label = a->label, .kind = TG_ITEM_TOGGLE, .value = on ? "1" : "0",
-                                 .detail = a->want < 0 ? NULL : a->after ? "After applying" : on ? "Starting…" : "Stopping…",
+                                 .detail = a->want < 0 ? NULL : a->after ? "应用后生效" : on ? "启动中…" : "停止中…",
                                  .dot = a->want >= 0 ? TG_UI_DOT_AMBER : 0 });
         } else {
             add(f, (tg_ui_item){ .label = a->label, .kind = a->kind == APP_ACTION ? TG_ITEM_ACTION : TG_ITEM_SUBMENU });
@@ -514,7 +534,7 @@ static void build_apps(frame_t *f) {
 }
 
 static void build_mods(frame_t *f) {
-    if (!g_nmods) add(f, (tg_ui_item){ .label = "No settings", .kind = TG_ITEM_NOTE });
+    if (!g_nmods) add(f, (tg_ui_item){ .label = "暂无设置项", .kind = TG_ITEM_NOTE });
     for (int i = 0; i < g_nmods; i++) {
         modset_t *m = &g_mods[i];
         add(f, (tg_ui_item){ .label = m->name, .detail = mod_preview(m), .kind = TG_ITEM_SUBMENU });
@@ -522,9 +542,9 @@ static void build_mods(frame_t *f) {
 }
 
 static const struct { const char *label, *question, *consequence, *ok; int danger; } actions[] = {
-    { "Reboot goggles", "Reboot the goggles?", "The mods start again after the reboot.", "Reboot", 1 },
-    { "Stop Tinkerglass until reboot", "Stop Tinkerglass?", "The mods stop now and start again after the next reboot. Settings stay.", "Stop", 0 },
-    { "Turn off Tinkerglass permanently", "Turn off Tinkerglass?", "It stays off after reboots, until you turn it on from the PC.", "Turn off", 1 },
+    { "重启眼镜", "确认重启眼镜？", "重启后模组将自动重新启动。", "重启", 1 },
+    { "停止 Tinkerglass（重启恢复）", "确认停止 Tinkerglass？", "模组将立即停止，下次重启后恢复运行，设置会保留。", "停止", 0 },
+    { "永久关闭 Tinkerglass", "确认关闭 Tinkerglass？", "重启后将保持关闭，直到您从电脑端重新开启。", "关闭", 1 },
 };
 
 static void build_page(frame_t *f, const modset_t *m) {
@@ -533,18 +553,18 @@ static void build_page(frame_t *f, const modset_t *m) {
         const field_t *fd = &m->f[i];
         staged |= !fd->live;
         add(f, (tg_ui_item){ .label = fd->label, .kind = fd->kind,
-                             .tag = strcmp(fd->value, fd->orig) ? "edited" : fd->live ? "live" : NULL,
-                             .value = fd->kind == TG_ITEM_SLIDER ? field_value(fd) : fd->value,
+                             .tag = strcmp(fd->value, fd->orig) ? "已修改" : fd->live ? "实时" : NULL,
+                             .value = fd->kind == TG_ITEM_SLIDER ? field_value(fd) : fd->nopt ? opt_label(fd->value) : fd->value,
                              .pos = fd->kind == TG_ITEM_SLIDER ? integer(fd->value) : 0, .min = fd->min, .max = fd->max });
     }
     if (staged) {
         int n = mod_changes(m);
-        add(f, (tg_ui_item){ .label = n ? "Apply changes" : "No unsaved changes", .value = n ? strf("%d", n) : NULL,
+        add(f, (tg_ui_item){ .label = n ? "应用更改" : "无未保存更改", .value = n ? strf("%d", n) : NULL,
                              .detail = change_preview(m), .kind = TG_ITEM_BAR });
     }
 }
 
-static const char *const LEVEL_NAMES[] = { "All levels", "Warnings + errors", "Errors" };
+static const char *const LEVEL_NAMES[] = { "全部级别", "警告与错误", "仅错误" };
 static log_line g_log[LOG_LINES];
 static int g_nlog, g_src, g_lvl = 1, g_view_dirty = 1;
 static char g_comp[MAX_COMPONENTS][40], g_filter[40];
@@ -669,7 +689,7 @@ static void filter_lines(void) {
 }
 
 /* Source 0 is the log every component writes to; the others are a mod's own files. */
-static const char *source_name(int i) { return i ? g_sources[i].label : "All logs"; }
+static const char *source_name(int i) { return i ? g_sources[i].label : "全部日志"; }
 
 /* the filter pills above the lines: source, level and, on the shared log, the mod */
 static int log_pills(void) { return g_src == 0 ? 3 : 2; }
@@ -678,9 +698,9 @@ static void build_logs(frame_t *f) {
     if (g_view_dirty) filter_lines();
     add(f, (tg_ui_item){ .label = source_name(g_src), .kind = TG_ITEM_FILTER });
     add(f, (tg_ui_item){ .label = LEVEL_NAMES[g_lvl], .kind = TG_ITEM_FILTER });
-    if (g_src == 0) add(f, (tg_ui_item){ .label = *g_filter ? g_filter : "All mods", .kind = TG_ITEM_FILTER });
+    if (g_src == 0) add(f, (tg_ui_item){ .label = *g_filter ? g_filter : "全部模组", .kind = TG_ITEM_FILTER });
     f->first_line = f->n;
-    if (!g_nlog) add(f, (tg_ui_item){ .label = "No lines", .kind = TG_ITEM_NOTE });
+    if (!g_nlog) add(f, (tg_ui_item){ .label = "暂无日志", .kind = TG_ITEM_NOTE });
     for (int i = 0; i < g_nlog; i++) {
         const log_line *l = &g_log[i];
         add(f, (tg_ui_item){ .kind = TG_ITEM_LOG, .label = *l->comp && !*g_filter ? strf("%s: %s", l->comp, l->msg) : l->msg,
@@ -689,12 +709,12 @@ static void build_logs(frame_t *f) {
 }
 
 static void build_tabs(tg_ui_tab *tabs) {
-    tabs[TAB_HOME] = (tg_ui_tab){ .label = "Home", .icon = TG_ICON_HOME };
-    tabs[TAB_APPS] = (tg_ui_tab){ .label = "Apps", .icon = TG_ICON_APPS, .value = g_napps ? strf("%d", g_napps) : NULL };
-    tabs[TAB_MODS] = (tg_ui_tab){ .label = "Settings", .icon = TG_ICON_SETTINGS, .value = g_nmods ? strf("%d", g_nmods) : NULL };
-    tabs[TAB_LOGS] = (tg_ui_tab){ .label = "Logs", .icon = TG_ICON_LOGS, .dot = g_error_total ? TG_UI_DOT_RED : 0,
+    tabs[TAB_HOME] = (tg_ui_tab){ .label = "主页", .icon = TG_ICON_HOME };
+    tabs[TAB_APPS] = (tg_ui_tab){ .label = "应用", .icon = TG_ICON_APPS, .value = g_napps ? strf("%d", g_napps) : NULL };
+    tabs[TAB_MODS] = (tg_ui_tab){ .label = "设置", .icon = TG_ICON_SETTINGS, .value = g_nmods ? strf("%d", g_nmods) : NULL };
+    tabs[TAB_LOGS] = (tg_ui_tab){ .label = "日志", .icon = TG_ICON_LOGS, .dot = g_error_total ? TG_UI_DOT_RED : 0,
                                   .value = g_error_total ? strf("%d", g_error_total) : NULL };
-    tabs[TAB_SYSTEM] = (tg_ui_tab){ .label = "System", .icon = TG_ICON_SYSTEM };
+    tabs[TAB_SYSTEM] = (tg_ui_tab){ .label = "系统", .icon = TG_ICON_SYSTEM };
 }
 
 #define MAX_AFTER 8
@@ -725,7 +745,7 @@ static int app_key(console_t *c, app_t *a, int key) {
            : request_launch(a->id, a->kind != APP_APP, a->kind == APP_APP ? c->launch : now, sizeof now);
     if (!ok) {
         c->after[used] = 0;
-        c->note = "Not started";
+        c->note = "启动失败";
         c->failed = 1;
         return 0;
     }
@@ -734,7 +754,7 @@ static int app_key(console_t *c, app_t *a, int key) {
     if (a->kind == APP_TOGGLE) {
         a->want = !a->on;
         a->until = queue ? INT64_MAX : tgc_mono_ms() + WANT_MS;
-    } else if (queue && a->kind == APP_ACTION) c->note = "Runs after applying";
+    } else if (queue && a->kind == APP_ACTION) c->note = "应用后运行";
     return a->kind == APP_APP;
 }
 
@@ -865,12 +885,12 @@ static void render(tg_ui *ui, console_t *c, frame_t *f) {
                                                          .dot = TONE_DOT[h->live ? h->st.tone : TG_TONE_GREY] };
     }
     tg_ui_head head = { .title = tabs[c->tab].label, .note = c->note, .note_failed = c->failed };
-    const char *hint = "Back  categories";
+    const char *hint = "返回  分类";
     if (c->page >= 0) {
         modset_t *m = &g_mods[c->page];
         build_page(f, m);
         head.title = m->name;
-        hint = mod_changes(m) ? "Back  apply & leave" : "Back  settings";
+        hint = mod_changes(m) ? "返回  应用并退出" : "返回  设置";
     } else switch (c->tab) {
     case TAB_HOME:
         build_home(f);
@@ -900,9 +920,9 @@ static int page_key(tg_ui *ui, console_t *c, int key) {
     if (key == TG_UI_BACK || (key == TG_UI_OK && c->field == m->nf)) {
         if (mod_changes(m)) {
             int reload = 0;
-            if (save_mod(m, &reload) < 0) { c->note = "Not applied"; c->failed = 1; return 0; }
+            if (save_mod(m, &reload) < 0) { c->note = "应用失败"; c->failed = 1; return 0; }
             c->reload |= reload;
-            c->note = "Applied";
+            c->note = "已应用";
         }
         if (key == TG_UI_BACK) c->page = -1;
         return 0;
@@ -911,12 +931,16 @@ static int page_key(tg_ui *ui, console_t *c, int key) {
     field_t *fd = &m->f[c->field];
     if (key == TG_UI_OK && fd->kind == TG_ITEM_PICKER) {
         int cur = 0;
-        for (int i = 0; i < fd->nopt; i++) if (!strcmp(fd->opt[i], fd->value)) cur = i;
-        int to = tg_ui_dropdown(ui, fd->label, fd->opt, fd->nopt, cur);
+        const char *labels[MAX_OPTS];
+        for (int i = 0; i < fd->nopt; i++) {
+            if (!strcmp(fd->opt[i], fd->value)) cur = i;
+            labels[i] = opt_label(fd->opt[i]);
+        }
+        int to = tg_ui_dropdown(ui, fd->label, labels, fd->nopt, cur);
         if (to < 0) return to == -2;
         snprintf(fd->value, sizeof fd->value, "%s", fd->opt[to]);
     } else if (key == TG_UI_LEFT || key == TG_UI_RIGHT || key == TG_UI_OK) change(fd, key == TG_UI_LEFT ? -1 : 1);
-    if (fd->live && save_live(m, fd) < 0) { c->note = "Not saved"; c->failed = 1; }
+    if (fd->live && save_live(m, fd) < 0) { c->note = "保存失败"; c->failed = 1; }
     return 0;
 }
 
@@ -924,19 +948,19 @@ static int logs_key(tg_ui *ui, int row) {
     if (row == 0) {
         const char *opts[TG_HOME_SOURCES];
         for (int i = 0; i < g_nsources; i++) opts[i] = source_name(i);
-        int to = tg_ui_dropdown(ui, "Log", opts, g_nsources, g_src);
+        int to = tg_ui_dropdown(ui, "日志来源", opts, g_nsources, g_src);
         if (to < 0) return to == -2;
         g_src = to;
         g_filter[0] = 0;
     } else if (row == 1) {
-        int to = tg_ui_dropdown(ui, "Level", LEVEL_NAMES, 3, g_lvl);
+        int to = tg_ui_dropdown(ui, "日志级别", LEVEL_NAMES, 3, g_lvl);
         if (to < 0) return to == -2;
         g_lvl = to;
     } else if (g_src == 0 && row == 2) {
-        const char *opts[MAX_COMPONENTS + 1] = { "All mods" };
+        const char *opts[MAX_COMPONENTS + 1] = { "全部模组" };
         for (int i = 0; i < g_ncomp; i++) opts[i + 1] = g_comp[i];
         int cur = component_index(g_filter);
-        int to = tg_ui_dropdown(ui, "Mod", opts, g_ncomp + 1, cur);
+        int to = tg_ui_dropdown(ui, "模组", opts, g_ncomp + 1, cur);
         if (to < 0) return to == -2;
         strcpy(g_filter, to ? opts[to] : "");
     } else return 0;
@@ -951,7 +975,7 @@ static int log_detail(tg_ui *ui, const frame_t *f, int row) {
     if (i < 0 || i >= g_nlog) return 0;
     const log_line *l = &g_log[i];
     char title[128];
-    int n = snprintf(title, sizeof title, "%s", l->level == 2 ? "Error" : l->level == 1 ? "Warning" : "Info");
+    int n = snprintf(title, sizeof title, "%s", l->level == 2 ? "错误" : l->level == 1 ? "警告" : "信息");
     if (*l->stamp) n += snprintf(title + n, sizeof title - (size_t)n, "  ·  %.10s %.8s", l->stamp, l->stamp + 11);
     if (*l->comp) snprintf(title + n, sizeof title - (size_t)n, "  ·  %s", l->comp);
     return tg_ui_detail(ui, title, l->msg, l->level) < 0;
@@ -972,17 +996,17 @@ static int pills_key(console_t *c, const frame_t *f, int key) {
 }
 
 static int system_key(tg_ui *ui, console_t *c, int i) {
-    int a = tg_ui_dialog(ui, actions[i].question, actions[i].consequence, actions[i].ok, "Cancel", actions[i].danger);
+    int a = tg_ui_dialog(ui, actions[i].question, actions[i].consequence, actions[i].ok, "取消", actions[i].danger);
     if (a != 1) return a < 0;
     if (i == ACT_REBOOT) {
         if (tgc_power_request(0) == 0) c->action = i;
         else tgc_log('E', "settings", "cannot request the reboot: %s", strerror(errno));
-        if (c->action == ACT_NONE) c->note = "Not rebooted";
+        if (c->action == ACT_NONE) c->note = "重启失败";
     } else {
         int off = i == ACT_OFF && request(TG_PATH_STATE, TG_FILE_DISABLED, "disabled\n");
         int stop = request(TG_PATH_RUN, TG_FILE_STOP_REQ, "stop\n");
         if (stop) c->action = i == ACT_OFF && !off ? ACT_STOP_ONLY : i;
-        else c->note = off ? "Off at power-on, not stopped" : i == ACT_OFF ? "Not turned off" : "Not stopped";
+        else c->note = off ? "已设为开机关闭，但未能停止" : i == ACT_OFF ? "关闭失败" : "停止失败";
     }
     c->failed = c->action == ACT_NONE;
     return c->action != ACT_NONE;
@@ -1050,7 +1074,7 @@ static int prepare_close(console_t *c) {
         return c->ready = 1;
     tgc_log('E', "settings", "cannot prepare the reload: %s", strerror(errno));
     unlink(aside);
-    c->note = "Not applied";
+    c->note = "应用失败";
     c->failed = 1;
     return 0;
 }
@@ -1106,23 +1130,23 @@ int main(void) {
     }
 
     if (c.action == ACT_REBOOT) {
-        tg_ui_message(ui, "Rebooting…", NULL);
+        tg_ui_message(ui, "正在重启…", NULL);
         tg_ui_present(ui);
         usleep(1500000);
     } else if (c.action == ACT_STOP) {
-        tg_ui_message(ui, "Stopping mods…", NULL);
+        tg_ui_message(ui, "正在停止模组…", NULL);
         tg_ui_present(ui);
         usleep(800000);
     } else if (c.action == ACT_OFF) {
-        tg_ui_message(ui, "Turning off…", NULL);
+        tg_ui_message(ui, "正在关闭…", NULL);
         tg_ui_present(ui);
         usleep(800000);
     } else if (c.action == ACT_STOP_ONLY) {
-        tg_ui_message(ui, "Stopping mods…", "The switch that keeps tinkerglass off at power-on could not be set.");
+        tg_ui_message(ui, "正在停止模组…", "未能设置开机保持关闭的开关。");
         tg_ui_present(ui);
         usleep(2500000);
     } else if (c.reload) {
-        tg_ui_message(ui, "Applying…", NULL);
+        tg_ui_message(ui, "正在应用…", NULL);
         tg_ui_present(ui);
         usleep(600000);
     }

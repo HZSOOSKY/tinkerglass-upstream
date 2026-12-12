@@ -65,10 +65,13 @@ typedef struct { uint16_t w, h; int16_t xo, yo; uint16_t adv; uint32_t off; } gl
 
 static int glyph(const ui_font *f, uint32_t cp, glyph_t *g) {
     for (int pass = 0; pass < 2; pass++) {
-        for (int i = 0; i < f->count; i++) {
-            const uint8_t *e = f->table + (size_t)i * 20;
+        int lo = 0, hi = f->count - 1;
+        while (lo <= hi) {
+            int mid = lo + (hi - lo) / 2;
+            const uint8_t *e = f->table + (size_t)mid * 20;
             uint32_t c = e[0] | e[1] << 8 | e[2] << 16 | (uint32_t)e[3] << 24;
-            if (c != cp) continue;
+            if (c < cp) { lo = mid + 1; continue; }
+            if (c > cp) { hi = mid - 1; continue; }
             g->w = (uint16_t)(e[4] | e[5] << 8);
             g->h = (uint16_t)(e[6] | e[7] << 8);
             g->xo = (int16_t)(e[8] | e[9] << 8);
@@ -320,8 +323,8 @@ static int toggle(tg_ui *ui, int x_end, int y, int on) {
         tg_ui_rect(ui, x + 6, y + 6, 36, 36, 18, C_MUTED);
     }
     /* the words right-aligned on the wider one, so every row's switch and word line up */
-    int ww = tg_ui_text_width(ui, TG_FONT_STRONG, "OFF");
-    const char *w = on ? "ON" : "OFF";
+    int ww = tg_ui_text_width(ui, TG_FONT_STRONG, "关");
+    const char *w = on ? "开" : "关";
     int lh = tg_ui_line_height(ui, TG_FONT_STRONG);
     tg_ui_text(ui, TG_FONT_STRONG, x - 20 - tg_ui_text_width(ui, TG_FONT_STRONG, w), y + (SWITCH_H - lh) / 2 + 2, w,
                on ? C_ACCENT : C_MUTED);
@@ -435,7 +438,7 @@ static void draw_live(tg_ui *ui, const tg_ui_screen *s, pb r) {
     if (n <= 0) return;
     int y = r.y + r.h - 22 - n * 42 - 26;
     tg_ui_rect(ui, r.x + 22, y - 26, r.w - 44, 1, 0, C_LINE);
-    tg_ui_text(ui, TG_FONT_SMALL, r.x + 22, y - 60, "LIVE", C_ACCENT);
+    tg_ui_text(ui, TG_FONT_SMALL, r.x + 22, y - 60, "实时", C_ACCENT);
     for (int i = 0; i < n; i++) {
         const tg_ui_line *l = &s->live[i];
         int ly = y + i * 42;
@@ -519,8 +522,8 @@ static void draw_alert(tg_ui *ui, const tg_ui_item *it, pb r, int focused) {
         tg_ui_rect(ui, r.x, r.y, r.w, r.h, 12, C_PANE_SEL);
         tg_ui_rect(ui, r.x + 2, r.y + 3, 4, r.h - 6, 2, lc);
     }
-    int bw = chip_width(ui, "ERR", r.w);
-    chip(ui, r.x + 12, r.y + (r.h - 34) / 2, bw, "ERR", lc, C_PANE_CHIP);
+    int bw = chip_width(ui, "错误", r.w);
+    chip(ui, r.x + 12, r.y + (r.h - 34) / 2, bw, "错误", lc, C_PANE_CHIP);
     int cx = tg_ui_text_width(ui, TG_FONT_TITLE, "›"), tx = r.x + r.w - 12 - cx;
     tg_ui_text(ui, TG_FONT_TITLE, tx, r.y + (r.h - 74) / 2, "›", focused ? C_ACCENT : C_MUTED);
     int tw = it->value ? tg_ui_text_width(ui, TG_FONT_SMALL, it->value) : 0;
@@ -622,8 +625,8 @@ static void pane_row(tg_ui *ui, const tg_ui_item *it, pb r, int focused) {
         break;
     }
     case TG_ITEM_ACTION: {
-        int cw = tg_ui_text_width(ui, TG_FONT_STRONG, "OK");
-        tg_ui_text(ui, TG_FONT_STRONG, rx - cw, r.y + (r.h - lh) / 2 + 2, "OK", focused ? C_ACCENT : C_MUTED);
+        int cw = tg_ui_text_width(ui, TG_FONT_STRONG, "确定");
+        tg_ui_text(ui, TG_FONT_STRONG, rx - cw, r.y + (r.h - lh) / 2 + 2, "确定", focused ? C_ACCENT : C_MUTED);
         vw = cw;
         break;
     }
@@ -720,16 +723,16 @@ static int first_visible(const tg_ui_item *items, int n, int target, int height)
 
 static const char *pane_keys(const tg_ui_item *it) {
     switch (it->kind) {
-    case TG_ITEM_SUBMENU: return "OK  open";
-    case TG_ITEM_TOGGLE: return "OK  switch";
-    case TG_ITEM_CHOICE: return "‹ ›  change";
-    case TG_ITEM_PICKER: return "‹ ›  change   ·   OK  list";
-    case TG_ITEM_SLIDER: return "‹ ›  adjust   ·   OK  step";
-    case TG_ITEM_ACTION: return "OK  run";
-    case TG_ITEM_BAR: return "OK  apply";
-    case TG_ITEM_ALERT: return "OK  open";
-    case TG_ITEM_LOG: return "OK  show the line   ·   UP/DOWN  scroll";
-    case TG_ITEM_FILTER: return "OK  list   ·   ‹ ›  filters   ·   DOWN  lines";
+    case TG_ITEM_SUBMENU: return "确定  打开";
+    case TG_ITEM_TOGGLE: return "确定  切换";
+    case TG_ITEM_CHOICE: return "‹ ›  切换";
+    case TG_ITEM_PICKER: return "‹ ›  切换   ·   确定  列表";
+    case TG_ITEM_SLIDER: return "‹ ›  调节   ·   确定  步进";
+    case TG_ITEM_ACTION: return "确定  执行";
+    case TG_ITEM_BAR: return "确定  应用";
+    case TG_ITEM_ALERT: return "确定  查看";
+    case TG_ITEM_LOG: return "确定  查看整行   ·   上下  滚动";
+    case TG_ITEM_FILTER: return "确定  列表   ·   ‹ ›  筛选   ·   下  日志";
     default: return NULL;
     }
 }
@@ -863,14 +866,14 @@ void tg_ui_pane(tg_ui *ui, const tg_ui_screen *s) {
     char line[400];
     if (s->focus == 0) {
         int enter = tg_ui_move(s->items, s->n, 0, 0) >= 0;
-        snprintf(line, sizeof line, "UP/DOWN  categories   ·   %sBack  close", enter ? "OK  open   ·   " : "");
+        snprintf(line, sizeof line, "上下  分类   ·   %s返回  关闭", enter ? "确定  进入   ·   " : "");
     } else {
         const char *k = sel >= 0 && sel < s->n ? pane_keys(&s->items[sel]) : NULL;
         if (k && s->hint && *s->hint) snprintf(line, sizeof line, "%s   ·   %s", k, s->hint);
         else snprintf(line, sizeof line, "%s", k ? k : s->hint ? s->hint : "");
     }
-    int morew = more ? tg_ui_text_width(ui, TG_FONT_SMALL, "···  more") : 0;
-    if (more) tg_ui_text(ui, TG_FONT_SMALL, px + pw - morew, hints_y, "···  more", C_ACCENT);
+    int morew = more ? tg_ui_text_width(ui, TG_FONT_SMALL, "···  更多") : 0;
+    if (more) tg_ui_text(ui, TG_FONT_SMALL, px + pw - morew, hints_y, "···  更多", C_ACCENT);
     text_fit(ui, TG_FONT_SMALL, px, hints_y, line, pw - (morew ? morew + 18 : 0), C_MUTED);
 }
 
@@ -892,15 +895,23 @@ static int wrap_lines(tg_ui *ui, int font, const char *text, int max_w, char out
     while (p && *p && lines < 3) {
         int take = (int)strlen(p);
         char buf[160];
+        if (take > 159) {
+            take = 159;
+            while (take > 1 && ((unsigned char)p[take] & 0xc0) == 0x80) take--;
+        }
         for (;;) {
-            if (take > 159) take = 159;
             memcpy(buf, p, (size_t)take);
             buf[take] = 0;
-            char *sp = strrchr(buf, ' ');
             if (tg_ui_text_width(ui, font, buf) <= max_w) break;
-            if (!sp) { if (take > 1) take--; else break; continue; }
-            take = (int)(sp - buf);
-            if (take <= 0) break;
+            char *sp = strrchr(buf, ' ');
+            if (sp && sp > buf) {
+                take = (int)(sp - buf);
+                continue;
+            }
+            if (take <= 1) break;
+            take--;
+            while (take > 1 && ((unsigned char)p[take] & 0xc0) == 0x80) take--;
+            if (take == 0) { take = 1; break; }
         }
         memcpy(out[lines], buf, (size_t)take + 1);
         out[lines][take] = 0;
@@ -934,10 +945,10 @@ int tg_ui_dialog(tg_ui *ui, const char *title, const char *text, const char *ok,
             for (int i = 0; i < nl; i++) tg_ui_text(ui, TG_FONT_BODY, x + 40, y + 92 + i * 48, lines[i], C_MUTED);
         }
         int bw = (w - 3 * 28) / 2, by = y + h - 40 - 84, bh = 84;
-        int hw = tg_ui_text_width(ui, TG_FONT_SMALL, "‹ ›  choose   ·   OK  run   ·   Back  cancel");
-        tg_ui_text(ui, TG_FONT_SMALL, x + (w - hw) / 2, by - 40, "‹ ›  choose   ·   OK  run   ·   Back  cancel", C_MUTED);
+        int hw = tg_ui_text_width(ui, TG_FONT_SMALL, "‹ ›  选择   ·   确定  执行   ·   返回  取消");
+        tg_ui_text(ui, TG_FONT_SMALL, x + (w - hw) / 2, by - 40, "‹ ›  选择   ·   确定  执行   ·   返回  取消", C_MUTED);
         int bxx[2] = { x + 28, x + 28 + bw + 28 };
-        const char *labels[2] = { ok, alt ? alt : "Cancel" };
+        const char *labels[2] = { ok, alt ? alt : "取消" };
         for (int i = 0; i < 2; i++) {
             int sel = i == focus;
             uint32_t fill = i == 0 ? (danger ? C_DANGER : C_ACCENT) : 0;
@@ -1042,9 +1053,9 @@ int tg_ui_detail(tg_ui *ui, const char *title, const char *text, int level) {
             tg_ui_text(ui, TG_FONT_MONO, x + pad, top + i * lh, buf, 0xffc9d4d5u);
         }
         char hint[96];
-        if (n > vis) snprintf(hint, sizeof hint, "UP/DOWN  scroll   ·   OK  close   ·   %d-%d of %d", first + 1,
+        if (n > vis) snprintf(hint, sizeof hint, "上下  滚动   ·   确定  关闭   ·   第 %d-%d / %d 行", first + 1,
                               first + vis < n ? first + vis : n, n);
-        else snprintf(hint, sizeof hint, "OK  close");
+        else snprintf(hint, sizeof hint, "确定  关闭");
         tg_ui_text(ui, TG_FONT_SMALL, x + pad, hint_y, hint, C_MUTED);
         tg_ui_present(ui);
         int k = tg_ui_key(ui, -1);
@@ -1094,8 +1105,8 @@ int tg_ui_dropdown(tg_ui *ui, const char *title, const char *const *options, int
                      i == current ? C_ACCENT : C_TEXT);
             if (i == current) dot(ui, x + w - 40, oy + (rowh - 6 - 14) / 2, C_ACCENT);
         }
-        int hw = tg_ui_text_width(ui, TG_FONT_SMALL, "UP/DOWN  choose   ·   OK  pick   ·   Back");
-        tg_ui_text(ui, TG_FONT_SMALL, x + (w - hw) / 2, y + h - 42, "UP/DOWN  choose   ·   OK  pick   ·   Back", C_MUTED);
+        int hw = tg_ui_text_width(ui, TG_FONT_SMALL, "上下  选择   ·   确定  选定   ·   返回");
+        tg_ui_text(ui, TG_FONT_SMALL, x + (w - hw) / 2, y + h - 42, "上下  选择   ·   确定  选定   ·   返回", C_MUTED);
         tg_ui_present(ui);
         int k = tg_ui_key(ui, -1);
         if (k == TG_UI_UP && sel > 0) sel--;

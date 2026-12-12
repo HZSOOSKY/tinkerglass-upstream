@@ -53,6 +53,7 @@ typedef void (*add_item_fn)(void *self, void *itemdata);
 typedef void (*set_noi_fn)(void *, int);
 typedef void (*postreload_fn)(void *self);
 typedef void *(*new_str_fn)(const char *ascii);
+typedef void *(*new_str_utf8_fn)(const unsigned char *utf8, int len);
 typedef struct { int x, y; } XPoint;
 typedef struct { int x1, y1, x2, y2; } XRect;
 typedef void *(*create_bmp_fn)(int format, XPoint size, XPoint delay, int frames);
@@ -68,6 +69,12 @@ static add_item_fn g_add_item;
 static set_noi_fn g_set_noi;
 static postreload_fn g_postreload;
 static new_str_fn g_new_str;
+static new_str_utf8_fn g_new_str_utf8;
+
+static void *ew_str(const char *s) {
+    if (g_new_str_utf8) return g_new_str_utf8((const unsigned char *)s, (int)strlen(s));
+    return g_new_str(s);
+}
 static create_bmp_fn g_create_bmp;
 static lock_bmp_fn g_lock_bmp;
 static unlock_bmp_fn g_unlock_bmp;
@@ -386,8 +393,8 @@ static void inject(void *self, void *menudata, int add_stock) {
         if (tmpl[4]) memcpy(s->act_data, (void *)tmpl[4], 64);
         ((unsigned long *)s->act_data)[4] = (unsigned long)s;
         ((unsigned long *)s->act_data)[5] = (unsigned long)on_tap;
-        void *name = g_new_str(s->label);              /* EW GC frees them */
-        void *sub = s->subtitle[0] ? g_new_str(s->subtitle) : NULL;
+        void *name = ew_str(s->label);                 /* EW GC frees them */
+        void *sub = s->subtitle[0] ? ew_str(s->subtitle) : NULL;
         if (sub) ((unsigned long *)s->act_data)[6] = (unsigned long)sub;
         int w = 0, h = 0;
         void *icon = s->icon[0] && load_icon(s->icon, &w, &h) ? make_icon(w, h, g_icon_buf) : make_icon(iw, ih, NULL);
@@ -441,6 +448,7 @@ int tg_mod_init(const tg_host *host) {
     g_postreload = (postreload_fn)dlsym(RTLD_DEFAULT, "MxBindableAbstractMenu_Postreload");
     g_set_noi = (set_noi_fn)dlsym(RTLD_DEFAULT, "CoreVerticalList_OnSetNoOfItems");
     g_new_str = (new_str_fn)dlsym(RTLD_DEFAULT, "EwNewStringAnsi");
+    g_new_str_utf8 = (new_str_utf8_fn)dlsym(RTLD_DEFAULT, "EwNewStringUtf8");
     g_create_bmp = (create_bmp_fn)dlsym(RTLD_DEFAULT, "EwCreateBitmap");
     g_lock_bmp = (lock_bmp_fn)dlsym(RTLD_DEFAULT, "EwLockBitmap");
     g_unlock_bmp = (unlock_bmp_fn)dlsym(RTLD_DEFAULT, "EwUnlockBitmap");
