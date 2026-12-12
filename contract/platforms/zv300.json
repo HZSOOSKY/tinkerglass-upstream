@@ -1,0 +1,42 @@
+{
+  "$comment": "DJI Goggles N3 (zv300) platform porting template. Fields marked null require one-time read-only hardware verification once ADB is available (run tools/n3_probe.ps1).",
+  "platform": "zv300",
+  "product": "Goggles_N3",
+  "screen": {
+    "w": 1920,
+    "h": 1080,
+    "panel": "single-lcd-60hz",
+    "proximity_sensor": false
+  },
+  "usb": {
+    "vid": 11427,
+    "pid": 32
+  },
+  "firmware": {
+    "01.00.0600": {
+      "status": "untested",
+      "build": null,
+      "boot_start": false
+    },
+    "01.00.0900": {
+      "status": "untested",
+      "build": null,
+      "boot_start": false
+    }
+  },
+  "selinux_state": [],
+  "keys": {
+    "BACK": null,
+    "OK": null,
+    "UP": null,
+    "DOWN": null,
+    "LEFT": null,
+    "RIGHT": null
+  },
+  "mods_scope": {
+    "reusable_directly": ["core.settings", "lib/ui (zh-CN .tgf)"],
+    "needs_symbol_verify": ["core.menu", "core.display", "background", "osd_fonts", "sounds"],
+    "not_applicable": ["keep_awake"],
+    "separate_work": ["pcdisplay"]
+  }
+}
